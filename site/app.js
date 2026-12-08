@@ -540,13 +540,19 @@
 
   // The plane scenes follow the Archetypome's ousiogram: one archetype dimension across, one up, inside a
   // circle of radius 100 (a character's whole size), with the eight compass directions named on a ring.
-  function ringGeom() {
+  function ringGeom(rad = 100) {
     const narrow = W < 700;
     const size = narrow ? Math.min(W - 6, Math.max(250, H * 0.54)) : Math.min(W - 30, H - 16);
     const half = size / 2, cx = W / 2, cy = narrow ? 34 + half : H / 2;
     const font = narrow ? 13 : 18, bandHalf = 1.3 * font;
     const ringMiddle = half - bandHalf - 2, ringRadius = ringMiddle - bandHalf, reach = ringRadius - 6;
-    return { narrow, half, cx, cy, font, ringMiddle, ringRadius, reach, sx: v => cx + v / 100 * reach, sy: v => cy - v / 100 * reach };
+    return { narrow, half, cx, cy, font, ringMiddle, ringRadius, reach, sx: v => cx + v / rad * reach, sy: v => cy - v / rad * reach };
+  }
+  // The circle is radius 100 on planes of the primary dimensions (as on the Archetypome). The secondary
+  // dimensions spread characters much less, so their planes zoom in to the data and say so.
+  function planeRadius(kx, ky) {
+    if (kx < 3 && ky < 3) return 100;
+    return Math.ceil(d3.max(chars, c => Math.hypot(c.c[kx], c.c[ky])) * 1.03 / 5) * 5;
   }
 
   let densityBitmap = null;
@@ -677,11 +683,17 @@
   }
 
   function dimsOverlay(kx, ky) {
-    return ["ring" + kx + ky, g => drawRing(g, ringGeom(), ringLabels(kx, ky))];
+    const rad = planeRadius(kx, ky);
+    return ["ring" + kx + ky, g => {
+      const geo = ringGeom();
+      drawRing(g, geo, ringLabels(kx, ky));
+      if (rad !== 100) g.append("text").attr("x", geo.cx + geo.half - 2).attr("y", geo.cy + geo.half - 4).attr("text-anchor", "end")
+        .attr("fill", MUTED).attr("font-size", 12).text(`Zoomed in: circle radius ${rad}, not 100`);
+    }];
   }
 
   function dimsLayout(kx, ky) {
-    const L = mk(), g = ringGeom();
+    const L = mk(), g = ringGeom(planeRadius(kx, ky));
     for (let i = 0; i < N; i++) {
       L.x[i] = g.sx(chars[i].c[kx]); L.y[i] = g.sy(chars[i].c[ky]);
       L.r[i] = g.narrow ? 2.2 : 3; L.a[i] = 0.78; L.c[i] = dom[i];
@@ -870,7 +882,7 @@
       case "dims12": return dimsLayout(0, 1);
       case "dims13": return dimsLayout(0, 2);
       case "dims45": return dimsLayout(3, 4);
-      case "dims61": return dimsLayout(0, 5);
+      case "dims46": return dimsLayout(3, 5);
       case "bars": return barsLayout(s.pure);
       case "story": return storyLayout(s.story);
       case "build": return buildLayout();
