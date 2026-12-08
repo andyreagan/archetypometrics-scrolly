@@ -18,9 +18,11 @@ axes in an SVG overlay. Static files, no build step.
   files, 186 MB). =source/wget*.log= are the download logs.
 - =scripts/build_data.py= :: makes =site/data/data.json= and
   =site/data/ratings.bin= from the mirror.
-- =scripts/shots.py=, =interact.py=, =hash.py=, =check_copy.py= :: Playwright
-  screenshots / interaction smoke tests, and a check of the numbers quoted in
-  the page copy.
+- =scripts/make_turn.py= :: generates =site/turn.html= from =site/index.html=.
+- =scripts/check_copy.py= :: prints the numbers quoted in the page copy.
+- =scripts/shots.py=, =wheel.py=, =interact.py=, =turn_shots.py=,
+  =drag_shots.py=, =shots3d.py= :: Playwright screenshots and smoke tests
+  (need the local server and Chrome).
 
 - =site/turn.html= :: the same scrolly, but the three primary dimensions
   arrive as one 3D cloud seen from a corner, are flattened onto 1 x 2, then
@@ -30,9 +32,11 @@ axes in an SVG overlay. Static files, no build step.
   =view3=), no three.js.
 - =site/explorer.html= :: standalone three.js explorer: any three of the six
   dimensions, drag to rotate, face-on view buttons.
-- =source/paper/= :: the paper (Zenodo 10.5281/zenodo.17128112, CC BY 4.0,
-  1.5 GB PDF) and text extracted from it with =pdftotext=. The step copy is
-  adapted from its intro, methods, section 3 and section 5.
+- =source/paper/= :: text extracted with =pdftotext= from the paper (Zenodo
+  10.5281/zenodo.17128112, CC BY 4.0), which the step copy is adapted from:
+  =main.txt= (pages 1-45), =stories.txt= (64-74), =concl.txt= (90-92). The
+  1.5 GB PDF itself was deleted; =zenodo.json= has the download link.
+- =sessions/= :: exported Claude Code transcripts (not in git).
 
 * Where the data comes from
 
@@ -64,7 +68,8 @@ uv run --with numpy python scripts/build_data.py \
 uv run --with playwright python scripts/shots.py /some/outdir 1400 850
 #+end_src
 
-=?step=N= in the URL jumps to step N. A quiz result is carried in the hash:
+=?step=N= in the URL jumps to step N (short steps may need a nudge of
+scrolling to activate). A quiz result is carried in the hash:
 =#for=Name&k=12&r=...=.
 
 * Notes
