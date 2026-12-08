@@ -164,3 +164,10 @@ select { max-width: 100%; }
 .essences { font-family: var(--serif); font-weight: 600; font-size: 19px; line-height: 1.3; margin: 0 0 10px; }
 .step .trait { font-weight: 600; white-space: nowrap; }
 .versions { font-size: 14px; color: var(--muted); margin-top: 14px; }
+.stagehint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 13px; color: var(--muted); pointer-events: none; z-index: 3; }
+.stagehint button { pointer-events: auto; font-size: 13px; padding: 2px 9px; margin-left: 6px; }
+.stage canvas.turnable { cursor: grab; touch-action: pan-y; }
+.stage canvas.dragging { cursor: grabbing; }
+@media (max-width: 899px) { .stagehint { bottom: auto; top: 6px; text-align: right; padding-right: 10px; } }
+.stagehint a { pointer-events: auto; }
+.stagehint { text-align: right; padding-right: 14px; }

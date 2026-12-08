@@ -880,6 +880,8 @@
   function apply(s, instant) {
     spec = s;
     hover = -1; hoverCol = -1; tooltip.hidden = true;
+    freed = false; drag = null; resetButton.hidden = true;
+    hint.hidden = s.type !== "view3"; canvas.classList.toggle("turnable", s.type === "view3");
     const L = layoutFor(s);
     setOverlay(L.overlay[0], L.overlay[1], instant);
     legend.hidden = !L.legend;
@@ -978,7 +980,58 @@
     tooltip.innerHTML = htmlText; tooltip.hidden = false;
     tooltip.style.left = Math.max(125, Math.min(W - 125, x)) + "px"; tooltip.style.top = y + "px";
   }
-  canvas.addEventListener("pointermove", pointer);
+  // ---------- free rotation of the 3D views ----------
+  // Dragging a 3D view turns the cloud. The compass ring and cones belong to a face-on plane, so they
+  // give way to the three axes until "Reset view" or the next step. Touch: sideways drags turn, vertical ones scroll.
+  const hint = document.createElement("div");
+  hint.className = "stagehint"; hint.hidden = true;
+  hint.innerHTML = '<span>Drag to rotate</span> <button type="button" hidden>Reset view</button> · <a href="explorer.html">Open the 3D explorer</a>';
+  stage.appendChild(hint);
+  const resetButton = hint.querySelector("button");
+  let drag = null, freed = false;
+  const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+  function showFree() {
+    const M = quatToMat(curQ), g = ringGeom();
+    setDepth(M);
+    for (let i = 0; i < N; i++) {
+      const c = chars[i].c;
+      pos.x[i] = to.x[i] = g.cx + (M[0] * c[0] + M[1] * c[1] + M[2] * c[2]) / 100 * g.reach;
+      pos.y[i] = to.y[i] = g.cy - (M[3] * c[0] + M[4] * c[1] + M[5] * c[2]) / 100 * g.reach;
+    }
+    draw();
+  }
+  canvas.addEventListener("pointerdown", ev => {
+    if (!spec || spec.type !== "view3" || timer || !curQ) return;
+    drag = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, moved: false };
+  });
+  window.addEventListener("pointermove", ev => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved) {
+      drag.moved = true; hover = -1; tooltip.hidden = true;
+      try { canvas.setPointerCapture(drag.id); } catch (e) { /* the drag still works without capture */ }
+      canvas.classList.add("dragging");
+      if (!freed) { // leave the face-on plane for the free 3D view
+        freed = true; resetButton.hidden = false;
+        setOverlay("none", null);
+        cur.plane = 0; cur.axes = 1; cur.cue = 1; planeNow = 0; axesNow = 1; cueNow = 1;
+        cur.labels = cur.labels.map(l => ({ ...l, dx: to.r[l.i] + 4, dy: 0, align: "left" }));
+      }
+    }
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    const ay = dx * 0.008, ax = dy * 0.008; // about the screen's vertical, then its horizontal
+    curQ = unit(qmul([Math.sin(ax / 2), 0, 0, Math.cos(ax / 2)], qmul([0, Math.sin(ay / 2), 0, Math.cos(ay / 2)], curQ)));
+    cur.q = curQ;
+    showFree();
+  });
+  const endDrag = ev => { if (drag && ev.pointerId === drag.id) { drag = null; canvas.classList.remove("dragging"); } };
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+  resetButton.addEventListener("click", () => { if (spec && spec.type === "view3") apply(spec); });
+
+  canvas.addEventListener("pointermove", ev => { if (!(drag && drag.moved)) pointer(ev); });
   canvas.addEventListener("pointerdown", pointer);
   canvas.addEventListener("pointerleave", () => { hover = -1; hoverCol = -1; tooltip.hidden = true; if (!timer) draw(); });
 
