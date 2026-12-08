@@ -1,0 +1,70 @@
+#+TITLE: Archetypome scrolly
+
+A scrollytelling version of Peter Dodds's Archetypome
+(https://storylab.w3.uvm.edu/telegnomics/archetypome/): one dot per character
+(2,000), carried through every scene. Scrollama + D3 v7, dots on a canvas,
+axes in an SVG overlay. Static files, no build step.
+
+* Layout
+
+- =site/= :: the deployable page (=index.html=, =app.js=, =style.css=,
+  =vendor/= d3 + scrollama, =data/=).
+- =source/mirror/= :: wget mirror of the whole Telegnomics site (about 5,650
+  files, 186 MB). =source/wget*.log= are the download logs.
+- =scripts/build_data.py= :: makes =site/data/data.json= and
+  =site/data/ratings.bin= from the mirror.
+- =scripts/shots.py=, =interact.py=, =hash.py=, =check_copy.py= :: Playwright
+  screenshots / interaction smoke tests, and a check of the numbers quoted in
+  the page copy.
+
+- =site/3d.html= :: separate three.js prototype of the three primary
+  dimensions as one rotatable cloud (not linked from the scrolly).
+- =source/paper/= :: the paper (Zenodo 10.5281/zenodo.17128112, CC BY 4.0,
+  1.5 GB PDF) and text extracted from it with =pdftotext=. The step copy is
+  adapted from its intro, methods, section 3 and section 5.
+
+* Where the data comes from
+
+Everything is in the mirror's =assets/builder-data.js=: the 2000 x 464 rating
+matrix (int16, rating x 1000, range -0.5..0.5, negative = left word) and the
+464 x 464 SVD basis. Scores are =ratings @ basis=; a "component" is
+=100 * score / maximumSize=. =build_data.py= reproduces the site's numbers
+(e.g. Walter White: Hero 48.6, Demon 44.4, size 78%) and its tiered archetype
+labels. Story medium/genre come from the stories index page.
+
+=ratings.bin= is the matrix as int8 (rating x 254), row per character.
+
+* Quiz traits
+
+=build_data.py= greedily picks the traits that best predict the six dimension
+scores by least squares (fit on the 2,000 characters) and stores the weights
+for every prefix length up to 36. 6 traits give R^2 0.88, 12 give 0.94, 24
+give 0.97. The page uses the 12- and 24-trait fits.
+
+* Run
+
+#+begin_src sh
+cd site && python3 -m http.server 8765      # then http://127.0.0.1:8765/
+# rebuild data
+uv run --with numpy python scripts/build_data.py \
+  source/mirror/telegnomics/assets/builder-data.js \
+  source/mirror/telegnomics/archetypome/stories/index.html site/data
+# screenshots of every step (needs the server running and Chrome installed)
+uv run --with playwright python scripts/shots.py /some/outdir 1400 850
+#+end_src
+
+=?step=N= in the URL jumps to step N. A quiz result is carried in the hash:
+=#for=Name&k=12&r=...=.
+
+* Notes
+
+- The step copy is adapted from the paper. Sentences that are mine rather
+  than the paper's: the guide-character notes, the dunce/genius 72% line, the
+  "many traits say the same thing" step, the Brute/Geek trait words (from the
+  loadings), the per-story counts, and the whole quiz step.
+- The plane scenes copy the Archetypome's ousiogram (compass ring, cones,
+  shading, boxed labels) and its fonts (Fraunces, Schibsted Grotesk, self-hosted
+  in =site/fonts/=).
+- Archetype names, colours and methods are the Archetypome's. Counts here use
+  each character's strongest pole (e.g. Hero 778); the site's index counts
+  single-archetype characters (Hero 514), which is the "pure" count here.

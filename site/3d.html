@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archetype space in 3D (prototype)</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  #view { position: fixed; inset: 0; }
+  #view canvas { display: block; }
+  .panel { position: fixed; left: 16px; top: 16px; width: 330px; max-width: calc(100vw - 32px); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; z-index: 3; }
+  .panel h1 { font-family: var(--serif); font-weight: 600; font-size: 22px; line-height: 1.15; margin: 0 0 6px; }
+  .panel p { margin: 0 0 10px; font-size: 15px; line-height: 1.4; }
+  .panel .views { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .panel button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .pole { position: fixed; z-index: 2; transform: translate(-50%, -50%); pointer-events: none; font-family: var(--serif);
+    font-weight: 700; font-size: 17px; padding: 3px 12px 4px; border-radius: 16px; white-space: nowrap; color: var(--ink); }
+  .name { position: fixed; z-index: 2; pointer-events: none; font-size: 12px; font-weight: 600; white-space: nowrap;
+    transform: translate(8px, -50%); text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 3px var(--paper); }
+  #tooltip { position: fixed; }
+  @media (max-width: 700px) { .panel { top: auto; bottom: 12px; left: 12px; } .panel p.long { display: none; } .pole { font-size: 13px; padding: 2px 8px; } }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div class="panel">
+  <h1>The three primary dimensions, in 3D</h1>
+  <p class="long">Prototype. The same 2,000 dots, placed on Fool ⇔ Hero, Angel ⇔ Demon and Traditionalist ⇔ Adventurer at once. The flat charts in the scrolly are this cloud seen face-on; switching charts becomes a quarter turn.</p>
+  <div class="views">
+    <button type="button" data-view="12" aria-pressed="true">1 × 2</button>
+    <button type="button" data-view="13" aria-pressed="false">1 × 3</button>
+    <button type="button" data-view="23" aria-pressed="false">2 × 3</button>
+    <button type="button" data-view="iso" aria-pressed="false">Corner</button>
+    <button type="button" id="tour" aria-pressed="false">Tour</button>
+  </div>
+  <p class="fine" style="margin:0">Drag to rotate, scroll to zoom, hover a dot.</p>
+</div>
+<div id="tooltip" class="tooltip" hidden></div>
+
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script type="module">
+import * as THREE from "three";
+import { TrackballControls } from "./vendor/TrackballControls.js";
+
+THREE.ColorManagement.enabled = false; // colours go to the screen exactly as written in the CSS
+const css = getComputedStyle(document.documentElement);
+const v = n => css.getPropertyValue(n).trim();
+const POLE_CSS = ["fool", "hero", "angel", "demon", "traditionalist", "adventurer", "lone-wolf", "diva", "outcast", "sophisticate", "brute", "geek"];
+const COLORS = POLE_CSS.map(n => v("--" + n));
+const PAPER = v("--paper"), INK = v("--ink"), LINE = v("--line");
+const GUIDES = [["Walter White", "Breaking Bad"], ["Hermione Granger", "Harry Potter"], ["Michael Scott", "The Office"],
+  ["Joffrey Baratheon", "Game of Thrones"], ["Ted Lasso", "Ted Lasso"]];
+
+const meta = await (await fetch("data/data.json")).json();
+const chars = meta.chars, stories = meta.stories, POLES = meta.poles.flat(), N = chars.length;
+if (document.fonts && document.fonts.load) await document.fonts.load("700 17px Fraunces").catch(() => {});
+
+// ---- scene: x = Fool -> Hero, y = Angel -> Demon, z = Traditionalist -> Adventurer ----
+const host = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setClearColor(new THREE.Color(PAPER));
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const VIEW = 135; // half-height of the view in data units; the cloud lives inside radius 100
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
+const DIST = 600;
+
+const positions = new Float32Array(N * 3), colors = new Float32Array(N * 3);
+chars.forEach((c, i) => {
+  positions.set([c.c[0], c.c[1], c.c[2]], i * 3);
+  const col = new THREE.Color(COLORS[c.d]);
+  colors.set([col.r, col.g, col.b], i * 3);
+});
+const geometry = new THREE.BufferGeometry();
+geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+const material = new THREE.ShaderMaterial({
+  uniforms: { uSize: { value: 7 }, uBg: { value: new THREE.Color(PAPER) }, uDist: { value: DIST } },
+  vertexShader: `
+    attribute vec3 color; uniform float uSize; uniform float uDist; varying vec3 vColor; varying float vDepth;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vDepth = clamp((-mv.z - (uDist - 100.0)) / 200.0, 0.0, 1.0); // 0 = nearest, 1 = farthest
+      vColor = color;
+      gl_PointSize = uSize * (1.15 - 0.4 * vDepth);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform vec3 uBg; varying vec3 vColor; varying float vDepth;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      if (d > 0.5) discard;
+      vec3 c = mix(vColor, uBg, vDepth * 0.6);               // far dots fade toward the page
+      c = mix(c, uBg, smoothstep(0.36, 0.5, d) * 0.85);      // pale rim keeps overlapping dots apart
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+});
+scene.add(new THREE.Points(geometry, material));
+
+// axes and one dashed circle of radius 100 in each plane, as on the ousiogram
+const lineMat = new THREE.LineBasicMaterial({ color: new THREE.Color(INK), transparent: true, opacity: 0.55 });
+for (let k = 0; k < 3; k++) {
+  const a = [0, 0, 0], b = [0, 0, 0]; a[k] = -100; b[k] = 100;
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]), lineMat));
+  const pts = [];
+  for (let s = 0; s <= 128; s++) {
+    const t = s / 128 * Math.PI * 2, p = [0, 0, 0];
+    p[(k + 1) % 3] = 100 * Math.cos(t); p[(k + 2) % 3] = 100 * Math.sin(t);
+    pts.push(new THREE.Vector3(...p));
+  }
+  const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineDashedMaterial({ color: new THREE.Color(LINE).multiplyScalar(0.8), dashSize: 3, gapSize: 4 }));
+  ring.computeLineDistances();
+  scene.add(ring);
+}
+
+// ---- HTML labels that follow points in space ----
+const mix = (hex, share) => { const a = new THREE.Color("#ffffff"), b = new THREE.Color(hex); return "#" + a.lerp(b, share).getHexString(); };
+const tracked = [];
+for (let p = 0; p < 6; p++) {
+  const el = document.createElement("div");
+  el.className = "pole"; el.textContent = POLES[p]; el.style.background = mix(COLORS[p], 0.34);
+  document.body.appendChild(el);
+  const at = [0, 0, 0]; at[p >> 1] = (p % 2 ? 1 : -1) * 112;
+  tracked.push({ el, at: new THREE.Vector3(...at), pole: true });
+}
+GUIDES.forEach(([n, s]) => {
+  const c = chars.find(ch => ch.n === n && stories[ch.s].title === s);
+  if (!c) return;
+  const el = document.createElement("div");
+  el.className = "name"; el.textContent = n;
+  document.body.appendChild(el);
+  tracked.push({ el, at: new THREE.Vector3(c.c[0], c.c[1], c.c[2]) });
+});
+
+// ---- views: each is a camera direction and an up vector ----
+const VIEWS = {
+  "12": { dir: [0, 0, 1], up: [0, 1, 0] },    // Fool-Hero across, Angel-Demon up
+  "13": { dir: [0, -1, 0], up: [0, 0, 1] },   // Fool-Hero across, Traditionalist-Adventurer up
+  "23": { dir: [1, 0, 0], up: [0, 0, 1] },    // Angel-Demon across, Traditionalist-Adventurer up
+  "iso": { dir: [0.55, -0.6, 0.58], up: [0, 0.45, 0.9] },
+};
+function orientation(view) {
+  const eye = new THREE.Vector3(...view.dir).normalize().multiplyScalar(DIST);
+  const m = new THREE.Matrix4().lookAt(eye, new THREE.Vector3(), new THREE.Vector3(...view.up).normalize());
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+function setFromQuaternion(q) {
+  camera.quaternion.copy(q);
+  camera.position.copy(new THREE.Vector3(0, 0, 1).applyQuaternion(q).multiplyScalar(DIST));
+  camera.up.copy(new THREE.Vector3(0, 1, 0).applyQuaternion(q));
+}
+setFromQuaternion(orientation(VIEWS["12"]));
+
+const controls = new TrackballControls(camera, renderer.domElement);
+controls.rotateSpeed = 3; controls.noPan = true; controls.staticMoving = false; controls.dynamicDampingFactor = 0.15;
+controls.minZoom = 0.6; controls.maxZoom = 6;
+
+let tween = null;
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function goTo(name) {
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === name ? "true" : "false"));
+  const from = camera.quaternion.clone(), to = orientation(VIEWS[name]), z0 = camera.zoom;
+  tween = { from, to, z0, start: performance.now(), ms: reduce ? 1 : 1400 };
+  controls.enabled = false;
+}
+document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => { stopTour(); goTo(b.dataset.view); }));
+
+let tourTimer = null;
+const tourButton = document.getElementById("tour");
+function stopTour() { clearInterval(tourTimer); tourTimer = null; tourButton.setAttribute("aria-pressed", "false"); }
+tourButton.addEventListener("click", () => {
+  if (tourTimer) return stopTour();
+  const order = ["13", "23", "iso", "12"]; let k = 0;
+  tourButton.setAttribute("aria-pressed", "true");
+  goTo(order[k++]);
+  tourTimer = setInterval(() => goTo(order[k++ % order.length]), 3200);
+});
+renderer.domElement.addEventListener("pointerdown", () => {
+  stopTour();
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", "false"));
+});
+
+// ---- hover ----
+const tooltip = document.getElementById("tooltip");
+const projected = new Float32Array(N * 3);
+let pointer = null;
+renderer.domElement.addEventListener("pointermove", ev => { pointer = [ev.clientX, ev.clientY]; });
+renderer.domElement.addEventListener("pointerleave", () => { pointer = null; tooltip.hidden = true; });
+function hover() {
+  if (!pointer) return;
+  let best = -1, bd = 14 * 14, bz = Infinity;
+  for (let i = 0; i < N; i++) {
+    const dx = projected[3 * i] - pointer[0], dy = projected[3 * i + 1] - pointer[1], d = dx * dx + dy * dy;
+    if (d < bd && (d < 25 ? projected[3 * i + 2] < bz : true)) { best = i; if (d < 25) bz = projected[3 * i + 2]; else bd = d; }
+  }
+  if (best < 0) { tooltip.hidden = true; return; }
+  const c = chars[best];
+  const sw = p => `<span class="sw" style="background:${COLORS[p]}"></span>${POLES[p]}`;
+  tooltip.innerHTML = `<b>${c.n}</b><i>${stories[c.s].title}</i><br>${c.a.map(sw).join(" ")}`;
+  tooltip.hidden = false;
+  tooltip.style.left = Math.max(125, Math.min(innerWidth - 125, projected[3 * best])) + "px";
+  tooltip.style.top = Math.max(70, projected[3 * best + 1]) + "px";
+}
+
+// ---- frame ----
+function resize() {
+  const w = innerWidth, h = innerHeight, aspect = w / h;
+  renderer.setSize(w, h);
+  const half = aspect >= 1 ? VIEW : VIEW / aspect; // keep the radius-100 sphere inside the short side
+  camera.top = half; camera.bottom = -half; camera.left = -half * aspect; camera.right = half * aspect;
+  camera.updateProjectionMatrix();
+  controls.handleResize();
+}
+window.addEventListener("resize", resize);
+resize();
+
+const tmp = new THREE.Vector3();
+function toScreen(p) {
+  tmp.copy(p).project(camera);
+  return [(tmp.x + 1) / 2 * innerWidth, (1 - tmp.y) / 2 * innerHeight, tmp.z];
+}
+function frame() {
+  if (tween) {
+    const u = Math.min(1, (performance.now() - tween.start) / tween.ms);
+    const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    setFromQuaternion(tween.from.clone().slerp(tween.to, e));
+    camera.zoom = tween.z0 + (1 - tween.z0) * e; camera.updateProjectionMatrix();
+    if (u >= 1) { tween = null; controls.enabled = true; controls.target.set(0, 0, 0); controls.update(); }
+  } else controls.update();
+  camera.updateMatrixWorld();
+  material.uniforms.uSize.value = 7 * Math.min(window.devicePixelRatio || 1, 2) * Math.sqrt(camera.zoom) * (innerWidth < 700 ? 0.75 : 1);
+  renderer.render(scene, camera);
+  for (const t of tracked) {
+    const s = toScreen(t.at);
+    t.el.style.left = s[0] + "px"; t.el.style.top = s[1] + "px";
+    // a pole whose axis points at the viewer would sit on top of the data: fade it out
+    if (t.pole) t.el.style.opacity = Math.max(0, Math.min(1, (Math.hypot(s[0] - innerWidth / 2, s[1] - innerHeight / 2) / (innerHeight / 2) - 0.25) * 4));
+  }
+  for (let i = 0; i < N; i++) {
+    tmp.set(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]).project(camera);
+    projected[3 * i] = (tmp.x + 1) / 2 * innerWidth; projected[3 * i + 1] = (1 - tmp.y) / 2 * innerHeight; projected[3 * i + 2] = tmp.z;
+  }
+  hover();
+  requestAnimationFrame(frame);
+}
+frame();
+window.__goTo = goTo;
+</script>
+</body>
+</html>
