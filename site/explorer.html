@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Archetype space in 3D (prototype)</title>
+<title>Archetype space in 3D</title>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 <style>
@@ -15,6 +15,9 @@
   .panel h1 { font-family: var(--serif); font-weight: 600; font-size: 22px; line-height: 1.15; margin: 0 0 6px; }
   .panel p { margin: 0 0 10px; font-size: 15px; line-height: 1.4; }
   .panel .views { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .panel .dims { display: grid; grid-template-columns: auto 1fr; gap: 5px 8px; align-items: center; margin: 0 0 10px; font-size: 14px; }
+  .panel .dims label { display: contents; }
+  .panel .dims select { font-size: 14px; padding: 3px 6px; }
   .panel button[aria-pressed="true"] { background: var(--ink); color: #fff; }
   .pole { position: fixed; z-index: 2; transform: translate(-50%, -50%); pointer-events: none; font-family: var(--serif);
     font-weight: 700; font-size: 17px; padding: 3px 12px 4px; border-radius: 16px; white-space: nowrap; color: var(--ink); }
@@ -27,8 +30,13 @@
 <body>
 <div id="view"></div>
 <div class="panel">
-  <h1>The three primary dimensions, in 3D</h1>
-  <p class="long">Prototype. The same 2,000 dots, placed on Fool ⇔ Hero, Angel ⇔ Demon and Traditionalist ⇔ Adventurer at once. The flat charts in the scrolly are this cloud seen face-on; switching charts becomes a quarter turn.</p>
+  <h1>Archetype space in 3D</h1>
+  <p class="long">2,000 fictional characters on any three of the six archetype dimensions. The flat charts in the <a href="./">scrolly</a> (<a href="turn.html">3D-turn version</a>) are this cloud seen face-on.</p>
+  <div class="dims">
+    <label>Across <select id="dim-0" aria-label="Dimension across"></select></label>
+    <label>Up <select id="dim-1" aria-label="Dimension up"></select></label>
+    <label>Toward you <select id="dim-2" aria-label="Dimension toward you"></select></label>
+  </div>
   <div class="views">
     <button type="button" data-view="12" aria-pressed="true">1 × 2</button>
     <button type="button" data-view="13" aria-pressed="false">1 × 3</button>
@@ -36,7 +44,7 @@
     <button type="button" data-view="iso" aria-pressed="false">Corner</button>
     <button type="button" id="tour" aria-pressed="false">Tour</button>
   </div>
-  <p class="fine" style="margin:0">Drag to rotate, scroll to zoom, hover a dot.</p>
+  <p class="fine" style="margin:0">Drag to rotate, scroll to zoom, hover a dot. Data: <a href="https://storylab.w3.uvm.edu/telegnomics/archetypome/">the Archetypome</a>.</p>
 </div>
 <div id="tooltip" class="tooltip" hidden></div>
 
@@ -71,6 +79,7 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
 const DIST = 600;
 
 const positions = new Float32Array(N * 3), colors = new Float32Array(N * 3);
+let dims = [0, 1, 2]; // which archetype dimension sits on x (across), y (up) and z (toward the reader)
 chars.forEach((c, i) => {
   positions.set([c.c[0], c.c[1], c.c[2]], i * 3);
   const col = new THREE.Color(COLORS[c.d]);
@@ -100,7 +109,9 @@ const material = new THREE.ShaderMaterial({
       gl_FragColor = vec4(c, 1.0);
     }`,
 });
-scene.add(new THREE.Points(geometry, material));
+const cloud = new THREE.Points(geometry, material);
+cloud.frustumCulled = false; // positions change when dimensions are swapped
+scene.add(cloud);
 
 // axes and one dashed circle of radius 100 in each plane, as on the ousiogram
 const lineMat = new THREE.LineBasicMaterial({ color: new THREE.Color(INK), transparent: true, opacity: 0.55 });
@@ -122,20 +133,52 @@ for (let k = 0; k < 3; k++) {
 // ---- HTML labels that follow points in space ----
 const mix = (hex, share) => { const a = new THREE.Color("#ffffff"), b = new THREE.Color(hex); return "#" + a.lerp(b, share).getHexString(); };
 const tracked = [];
-for (let p = 0; p < 6; p++) {
+const poleEls = [];
+for (let p = 0; p < 6; p++) { // slot p: axis p >> 1, negative end first
   const el = document.createElement("div");
-  el.className = "pole"; el.textContent = POLES[p]; el.style.background = mix(COLORS[p], 0.34);
+  el.className = "pole";
   document.body.appendChild(el);
   const at = [0, 0, 0]; at[p >> 1] = (p % 2 ? 1 : -1) * 112;
   tracked.push({ el, at: new THREE.Vector3(...at), pole: true });
+  poleEls.push(el);
 }
+function namePoles() {
+  poleEls.forEach((el, p) => {
+    const pole = 2 * dims[p >> 1] + (p % 2);
+    el.textContent = POLES[pole]; el.style.background = mix(COLORS[pole], 0.34);
+  });
+  const n = k => dims[k] + 1;
+  document.querySelector("[data-view='12']").textContent = `${n(0)} × ${n(1)}`;
+  document.querySelector("[data-view='13']").textContent = `${n(0)} × ${n(2)}`;
+  document.querySelector("[data-view='23']").textContent = `${n(1)} × ${n(2)}`;
+}
+namePoles();
 GUIDES.forEach(([n, s]) => {
-  const c = chars.find(ch => ch.n === n && stories[ch.s].title === s);
-  if (!c) return;
+  const i = chars.findIndex(ch => ch.n === n && stories[ch.s].title === s);
+  if (i < 0) return;
   const el = document.createElement("div");
   el.className = "name"; el.textContent = n;
   document.body.appendChild(el);
-  tracked.push({ el, at: new THREE.Vector3(c.c[0], c.c[1], c.c[2]) });
+  tracked.push({ el, at: new THREE.Vector3(), index: i });
+});
+
+// ---- choosing dimensions: dots glide to their new places ----
+let morph = null;
+const selects = [0, 1, 2].map(k => document.getElementById("dim-" + k));
+selects.forEach((sel, k) => {
+  meta.poles.forEach((pair, d) => sel.add(new Option(`${d + 1}. ${pair[0]} ⇔ ${pair[1]}`, d)));
+  sel.value = dims[k];
+  sel.addEventListener("change", () => {
+    const next = dims.slice(), chosen = +sel.value, other = dims.indexOf(chosen);
+    if (other >= 0 && other !== k) next[other] = dims[k]; // already on another axis: swap the two
+    next[k] = chosen;
+    const target = new Float32Array(N * 3);
+    chars.forEach((c, i) => target.set([c.c[next[0]], c.c[next[1]], c.c[next[2]]], i * 3));
+    morph = { from: positions.slice(), to: target, start: performance.now(), ms: reduce ? 1 : 900 };
+    dims = next;
+    selects.forEach((s2, j) => { s2.value = dims[j]; });
+    namePoles();
+  });
 });
 
 // ---- views: each is a camera direction and an up vector ----
@@ -233,10 +276,17 @@ function frame() {
     camera.zoom = tween.z0 + (1 - tween.z0) * e; camera.updateProjectionMatrix();
     if (u >= 1) { tween = null; controls.enabled = true; controls.target.set(0, 0, 0); controls.update(); }
   } else controls.update();
+  if (morph) {
+    const u = Math.min(1, (performance.now() - morph.start) / morph.ms), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    for (let k = 0; k < positions.length; k++) positions[k] = morph.from[k] + (morph.to[k] - morph.from[k]) * e;
+    geometry.attributes.position.needsUpdate = true;
+    if (u >= 1) morph = null;
+  }
   camera.updateMatrixWorld();
   material.uniforms.uSize.value = 7 * Math.min(window.devicePixelRatio || 1, 2) * Math.sqrt(camera.zoom) * (innerWidth < 700 ? 0.75 : 1);
   renderer.render(scene, camera);
   for (const t of tracked) {
+    if (t.index !== undefined) t.at.set(positions[3 * t.index], positions[3 * t.index + 1], positions[3 * t.index + 2]);
     const s = toScreen(t.at);
     t.el.style.left = s[0] + "px"; t.el.style.top = s[1] + "px";
     // a pole whose axis points at the viewer would sit on top of the data: fade it out

@@ -1,5 +1,10 @@
 #+TITLE: Archetypome scrolly
 
+Published at https://andyreagan.github.io/archetypometrics-scrolly/ (flat),
+=turn.html= (3D turns) and =explorer.html= (3D explorer); GitHub Actions deploys
+=site/= on every push to main. The tag =d3-flat= is the D3-only version before
+the 3D turns were added. =source/= (site mirror, paper) is not in git.
+
 A scrollytelling version of Peter Dodds's Archetypome
 (https://storylab.w3.uvm.edu/telegnomics/archetypome/): one dot per character
 (2,000), carried through every scene. Scrollama + D3 v7, dots on a canvas,
@@ -17,8 +22,14 @@ axes in an SVG overlay. Static files, no build step.
   screenshots / interaction smoke tests, and a check of the numbers quoted in
   the page copy.
 
-- =site/3d.html= :: separate three.js prototype of the three primary
-  dimensions as one rotatable cloud (not linked from the scrolly).
+- =site/turn.html= :: the same scrolly, but the three primary dimensions
+  arrive as one 3D cloud seen from a corner, are flattened onto 1 x 2, then
+  turned a quarter turn to 1 x 3 and again to 2 x 3. *Generated* from
+  =index.html= by =scripts/make_turn.py=: edit =index.html= and re-run it. The
+  turns are done on the same canvas (quaternion slerp in =app.js=, scene type
+  =view3=), no three.js.
+- =site/explorer.html= :: standalone three.js explorer: any three of the six
+  dimensions, drag to rotate, face-on view buttons.
 - =source/paper/= :: the paper (Zenodo 10.5281/zenodo.17128112, CC BY 4.0,
   1.5 GB PDF) and text extracted from it with =pdftotext=. The step copy is
   adapted from its intro, methods, section 3 and section 5.

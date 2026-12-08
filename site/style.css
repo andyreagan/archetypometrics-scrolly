@@ -163,3 +163,4 @@ select { max-width: 100%; }
 
 .essences { font-family: var(--serif); font-weight: 600; font-size: 19px; line-height: 1.3; margin: 0 0 10px; }
 .step .trait { font-weight: 600; white-space: nowrap; }
+.versions { font-size: 14px; color: var(--muted); margin-top: 14px; }

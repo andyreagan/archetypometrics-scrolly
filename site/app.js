@@ -78,6 +78,9 @@
   let cur = { labels: [], emph: new Set(), matrix: 0, plane: 0, shade: 0, title: "", you: null };
   let matrixFrom = 0, matrixNow = 0, matrixBitmap = null;
   let planeFrom = 0, planeNow = 0, shadeFrom = 0, shadeNow = 0;
+  // 3D views of the three primary dimensions (used by the "turn" version of the page)
+  let cueFrom = 0, cueNow = 0, axesFrom = 0, axesNow = 0, rotating = false, rotFromQ = null, rotToQ = null, curQ = null, turnBump = 0;
+  const depth = new Float32Array(N), order3 = d3.range(N);
   let hover = -1, hoverCol = -1;
   let spec = null;
 
@@ -92,9 +95,13 @@
     // a dot that was mid colour-change keeps whichever colour it was nearer to
     for (let i = 0; i < N; i++) from.c[i] = easedFor(i) < 0.5 ? from.c[i] : to.c[i];
     to = { x: L.x, y: L.y, r: L.r, a: L.a, c: L.c };
-    matrixFrom = matrixNow; planeFrom = planeNow; shadeFrom = shadeNow;
+    matrixFrom = matrixNow; planeFrom = planeNow; shadeFrom = shadeNow; cueFrom = cueNow; axesFrom = axesNow;
+    // between two 3D views the cloud turns rigidly instead of each dot taking a straight line
+    rotating = !!(curQ && cur.q && L.q && !instant && !reduceMotion);
+    if (rotating) { rotFromQ = curQ; rotToQ = L.q; }
+    else if (L.q) { curQ = L.q; setDepth(quatToMat(L.q)); }
     cur = { labels: L.labels || [], emph: new Set(L.emph || []), matrix: L.matrix ? 1 : 0, plane: L.plane ? 1 : 0, shade: L.shade ? 1 : 0,
-      title: L.title || "", you: L.you || null };
+      title: L.title || "", you: L.you || null, q: L.q || null, cue: L.depth ? 1 : 0, axes: L.axes ? 1 : 0 };
     duration = instant || reduceMotion ? 0 : 1200;
     t0 = performance.now();
     tGlobal = duration ? 0 : 1;
@@ -109,15 +116,30 @@
 
   function frame() {
     tGlobal = duration ? Math.min(1, (performance.now() - t0) / duration) : 1;
-    for (let i = 0; i < N; i++) {
+    const eg = d3.easeCubicInOut(tGlobal);
+    turnBump = rotating ? Math.sin(Math.PI * eg) : 0;
+    if (rotating) {
+      curQ = slerp(rotFromQ, rotToQ, eg);
+      const M = quatToMat(curQ), g = ringGeom();
+      setDepth(M);
+      for (let i = 0; i < N; i++) {
+        const c = chars[i].c;
+        pos.x[i] = g.cx + (M[0] * c[0] + M[1] * c[1] + M[2] * c[2]) / 100 * g.reach;
+        pos.y[i] = g.cy - (M[3] * c[0] + M[4] * c[1] + M[5] * c[2]) / 100 * g.reach;
+        pos.r[i] = from.r[i] + (to.r[i] - from.r[i]) * eg;
+        pos.a[i] = from.a[i] + (to.a[i] - from.a[i]) * eg;
+      }
+      if (tGlobal >= 1) { rotating = false; curQ = rotToQ; }
+    } else for (let i = 0; i < N; i++) {
       const u = easedFor(i);
       pos.x[i] = from.x[i] + (to.x[i] - from.x[i]) * u;
       pos.y[i] = from.y[i] + (to.y[i] - from.y[i]) * u;
       pos.r[i] = from.r[i] + (to.r[i] - from.r[i]) * u;
       pos.a[i] = from.a[i] + (to.a[i] - from.a[i]) * u;
     }
-    const eg = d3.easeCubicInOut(tGlobal);
     matrixNow = matrixFrom + (cur.matrix - matrixFrom) * eg;
+    cueNow = cueFrom + (cur.cue - cueFrom) * eg;
+    axesNow = axesFrom + (cur.axes - axesFrom) * eg;
     planeNow = planeFrom + (cur.plane - planeFrom) * eg;
     shadeNow = shadeFrom + (cur.shade - shadeFrom) * eg;
     draw();
@@ -125,9 +147,11 @@
   }
 
   function dot(i, ring) {
-    const a = pos.a[i];
+    let a = pos.a[i];
     if (a < 0.01) return;
-    const x = pos.x[i], y = pos.y[i], r = pos.r[i] + (ring ? 1.5 : 0);
+    let r = pos.r[i] + (ring ? 1.5 : 0);
+    if (cueNow > 0.01) { r *= 1 + 0.3 * cueNow * depth[i]; a *= 1 - 0.5 * cueNow * (1 - (depth[i] + 1) / 2); }
+    const x = pos.x[i], y = pos.y[i];
     if (x < -20 || x > W + 20 || y < -20 || y > H + 20) return;
     if (ring) {
       ctx.globalAlpha = a;
@@ -171,7 +195,13 @@
     ctx.clearRect(0, 0, W, H);
     if (planeNow > 0.01) drawPlane(planeNow, shadeNow);
     if (matrixNow > 0.01) drawMatrix(matrixNow);
-    for (let i = 0; i < N; i++) if (!cur.emph.has(i) && i !== hover) dot(i, false);
+    const axesAlpha = Math.max(axesNow, turnBump * 0.9);
+    if (axesAlpha > 0.01 && curQ) drawAxes3(axesAlpha, false);
+    if (cueNow > 0.01) {
+      order3.sort((i, j) => depth[i] - depth[j]); // far dots first
+      for (const i of order3) if (!cur.emph.has(i) && i !== hover) dot(i, false);
+    } else for (let i = 0; i < N; i++) if (!cur.emph.has(i) && i !== hover) dot(i, false);
+    if (axesAlpha > 0.01 && curQ) drawAxes3(axesAlpha, true);
     for (const i of cur.emph) dot(i, true);
     if (hover >= 0 && matrixNow < 0.5) dot(hover, true);
     const la = d3.easeCubicIn(tGlobal);
@@ -301,6 +331,99 @@
       .attr("font-family", css.getPropertyValue("--sans")).attr("font-size", 13).attr("fill", INK);
     drawFn(g);
     g.transition().delay(ms ? 500 : 0).duration(ms).attr("opacity", 1);
+  }
+
+  // ---------- 3D views (turn version) ----------
+  // A view is a rotation taking (dim 1, dim 2, dim 3) to (screen right, screen up, toward the reader),
+  // stored as a quaternion [x, y, z, w] so that two views can be joined by one smooth turn.
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = a => { const m = Math.hypot(...a); return a.map(v => v / m); };
+  function matToQuat(m) { // m: rows right, up, toward
+    const [a, b, c, d, e, f, g, h, i] = m, tr = a + e + i;
+    let q;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = [(h - f) / s, (c - g) / s, (d - b) / s, s / 4]; }
+    else if (a > e && a > i) { const s = Math.sqrt(1 + a - e - i) * 2; q = [s / 4, (b + d) / s, (c + g) / s, (h - f) / s]; }
+    else if (e > i) { const s = Math.sqrt(1 + e - a - i) * 2; q = [(b + d) / s, s / 4, (f + h) / s, (c - g) / s]; }
+    else { const s = Math.sqrt(1 + i - a - e) * 2; q = [(c + g) / s, (f + h) / s, s / 4, (d - b) / s]; }
+    return q;
+  }
+  function quatToMat([x, y, z, w]) {
+    return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+      2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+      2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+  }
+  function slerp(a, b, t) {
+    let dotp = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    if (dotp < 0) { b = b.map(v => -v); dotp = -dotp; }
+    if (dotp > 0.9995) return unit(a.map((v, k) => v + (b[k] - v) * t));
+    const th = Math.acos(dotp), s = Math.sin(th), wa = Math.sin((1 - t) * th) / s, wb = Math.sin(t * th) / s;
+    return a.map((v, k) => v * wa + b[k] * wb);
+  }
+  const viewQuat = (right, up) => matToQuat([...right, ...up, ...cross(right, up)]);
+  const cornerToward = unit([0.55, -0.6, 0.58]), cornerRight = unit(cross([0, 0.45, 0.9], cornerToward));
+  const VIEW3 = {
+    "12": { q: viewQuat([1, 0, 0], [0, 1, 0]), plane: [0, 1] },   // Fool-Hero across, Angel-Demon up
+    "13": { q: viewQuat([1, 0, 0], [0, 0, 1]), plane: [0, 2] },   // a quarter turn about the Fool-Hero axis
+    "23": { q: viewQuat([0, 1, 0], [0, 0, 1]), plane: [1, 2] },   // then a quarter turn about the vertical
+    "iso": { q: viewQuat(cornerRight, cross(cornerToward, cornerRight)), plane: null },
+  };
+  function setDepth(M) {
+    for (let i = 0; i < N; i++) { const c = chars[i].c; depth[i] = (M[6] * c[0] + M[7] * c[1] + M[8] * c[2]) / 100; }
+  }
+
+  // the three axes, a dashed circle of radius 100 in each plane, and the six pole names
+  function drawAxes3(alpha, pills) {
+    const g = ringGeom(), M = quatToMat(curQ);
+    const P = v => [g.cx + (M[0] * v[0] + M[1] * v[1] + M[2] * v[2]) / 100 * g.reach, g.cy - (M[3] * v[0] + M[4] * v[1] + M[5] * v[2]) / 100 * g.reach];
+    if (!pills) {
+      ctx.globalAlpha = alpha * 0.6; ctx.lineWidth = 1; ctx.strokeStyle = INK;
+      for (let k = 0; k < 3; k++) {
+        const a = [0, 0, 0], b = [0, 0, 0]; a[k] = -100; b[k] = 100;
+        const pa = P(a), pb = P(b);
+        ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+      }
+      ctx.globalAlpha = alpha; ctx.strokeStyle = MUTED; ctx.setLineDash([3, 4]);
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        for (let s = 0; s <= 96; s++) {
+          const t = s / 96 * 6.2832, v = [0, 0, 0];
+          v[(k + 1) % 3] = 100 * Math.cos(t); v[(k + 2) % 3] = 100 * Math.sin(t);
+          const p = P(v); if (s) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]);
+        }
+        ctx.globalAlpha = alpha * 0.45; ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      return;
+    }
+    const size = g.narrow ? 13 : 17;
+    ctx.font = "700 " + size + "px " + DISPLAY; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (let p = 0; p < 6; p++) {
+      const v = [0, 0, 0]; v[p >> 1] = (p % 2 ? 1 : -1) * 108;
+      const s = P(v), away = Math.hypot(s[0] - g.cx, s[1] - g.cy) / g.reach;
+      const fade = Math.max(0, Math.min(1, (away - 0.3) * 4)); // a pole pointing at the reader would sit on the data
+      if (fade <= 0) continue;
+      const w = ctx.measureText(POLES[p]).width + size * 1.3, h = size * 1.6;
+      ctx.globalAlpha = alpha * fade;
+      ctx.fillStyle = d3.interpolateRgb(SURFACE, COLORS[p])(0.34);
+      ctx.beginPath(); ctx.roundRect(s[0] - w / 2, s[1] - h / 2, w, h, h / 2); ctx.fill();
+      ctx.fillStyle = INK; ctx.fillText(POLES[p], s[0], s[1] + 1);
+    }
+  }
+
+  function view3Layout(name) {
+    const L = mk(), g = ringGeom(), view = VIEW3[name], M = quatToMat(view.q);
+    for (let i = 0; i < N; i++) {
+      const c = chars[i].c;
+      L.x[i] = g.cx + (M[0] * c[0] + M[1] * c[1] + M[2] * c[2]) / 100 * g.reach;
+      L.y[i] = g.cy - (M[3] * c[0] + M[4] * c[1] + M[5] * c[2]) / 100 * g.reach;
+      L.r[i] = g.narrow ? 2.2 : 3; L.a[i] = 0.78; L.c[i] = dom[i];
+    }
+    guides.forEach(i => { L.a[i] = 1; });
+    L.emph = guides; L.labels = placeLabels(L, guides, guides, null, null, view.plane ? { cx: g.cx, cy: g.cy, r: g.ringRadius } : null);
+    L.legend = true; L.q = view.q;
+    if (view.plane) { L.plane = true; L.overlay = dimsOverlay(view.plane[0], view.plane[1]); }
+    else { L.depth = true; L.axes = true; L.overlay = ["none", null]; }
+    return L;
   }
 
   // ---------- layouts ----------
@@ -564,7 +687,7 @@
       L.r[i] = g.narrow ? 2.2 : 3; L.a[i] = 0.78; L.c[i] = dom[i];
     }
     guides.forEach(i => { L.a[i] = 1; });
-    L.emph = guides; L.labels = placeLabels(L, guides, guides);
+    L.emph = guides; L.labels = placeLabels(L, guides, guides, null, null, { cx: g.cx, cy: g.cy, r: g.ringRadius });
     L.overlay = dimsOverlay(kx, ky); L.legend = true; L.plane = true;
     return L;
   }
@@ -743,6 +866,7 @@
       case "trait": lastTrait = s.trait; return traitLayout(s.trait);
       case "matrix": return matrixLayout();
       case "pair": return pairLayout();
+      case "view3": return view3Layout(s.view);
       case "dims12": return dimsLayout(0, 1);
       case "dims13": return dimsLayout(0, 2);
       case "dims45": return dimsLayout(3, 4);
@@ -765,6 +889,7 @@
   function specFromStep(el) {
     const type = el.dataset.scene;
     if (type === "trait") return { type, trait: el.dataset.chosen ? +el.dataset.chosen : traitIndex.get(el.dataset.trait) };
+    if (type === "view3") return { type, view: el.dataset.view };
     if (type === "bars") return { type, pure: el.dataset.pure === "1" };
     if (type === "story") return { type, story: el.dataset.chosen ? +el.dataset.chosen : stories.findIndex(st => st.title === el.dataset.story) };
     return { type };

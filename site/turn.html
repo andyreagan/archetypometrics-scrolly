@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archetypometrics, scrolled (with 3D turns)</title>
+<meta name="description" content="2,000 fictional characters, 464 traits, six dimensions: a scrolling tour of the Archetypome.">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <p class="kicker">Archetypometrics, scrolled, with 3D turns</p>
+  <h1>Characters matter because character matters</h1>
+  <p class="dek">Stories = Characters + Time. To understand stories, start with the characters. Here are 2,000 of them, from 341 stories told through film, television, and literature, and the six dimensions that dominate their makeup.</p>
+  <p class="byline">A scrolling version of <a href="https://doi.org/10.5281/zenodo.17117975">Archetypometrics, a Pragmateia: Empirical Determination of the Fundamental Archetypes of Fictional Characters</a> by Peter Sheridan Dodds, Julia Witte Zimmerman, Calla G. Beauregard, Ashley M. A. Fehr, Mikaela Irene Fudolig, Timothy R. Tangherlini, and Christopher M. Danforth, and of its online <a href="https://storylab.w3.uvm.edu/telegnomics/archetypome/">Archetypome</a>.</p>
+  <p class="versions">Versions: <a href="./" data-v="flat">flat</a> · <a href="turn.html" data-v="turn">with 3D turns</a> · <a href="explorer.html">3D explorer</a></p>
+  <p class="scrollhint">Scroll ↓</p>
+</header>
+
+<main id="scrolly">
+  <figure class="stage" id="stage">
+    <canvas id="dots"></canvas>
+    <svg id="overlay" aria-hidden="true"></svg>
+    <div id="tooltip" class="tooltip" hidden></div>
+    <div id="legend" class="legend" hidden></div>
+    <p id="loading" class="loading">Loading 928,000 scores…</p>
+  </figure>
+
+  <div class="steps">
+    <section class="step" data-scene="cloud">
+      <h2>Stories are storehouses of knowledge</h2>
+      <p>Stories act as the delivery mechanism for sharing experiences, cultural norms, possible paths, truths, and disinformation. They are never simply &lsquo;just entertainment.&rsquo; And stories may be viewed as characters interacting and evolving over time, which makes understanding characters key to understanding stories.</p>
+      <p>Each dot is one fictional character. The stories are largely English-speaking film and television shows, plus some literature. Hover or tap a dot to see who it is.</p>
+      <p>Five characters are labelled throughout: <b>Walter White</b>, <b>Hermione Granger</b>, <b>Michael Scott</b>, <b>Joffrey Baratheon</b> and <b>Ted Lasso</b>.</p>
+    </section>
+
+    <section class="step" data-scene="trait" data-trait="playful|serious">
+      <h2>Each character is rated on semantic differentials</h2>
+      <p>The data come from the Open-Source Psychometrics Project&rsquo;s &lsquo;Which Character&rsquo; personality quiz. After answering questions about themselves, participants can rate fictional characters from stories they know, one trait and one character at a time.</p>
+      <p>Every trait is a pair of opposing words on a slider running from 100%/0% to 0%/100%, here <span class="trait">playful ⇔ serious</span>. A dot sits at its character&rsquo;s average rating.</p>
+      <p>Michael Scott is near the playful end. Walter White is far to the serious side.</p>
+    </section>
+
+    <section class="step" data-scene="trait" data-trait="dunce|genius">
+      <h2>dunce ⇔ genius</h2>
+      <p>A different pair rearranges everyone. The ratings are not balanced around the neutral point: 72% of characters land on the genius side. The analysis below keeps biases like this one rather than centering them away.</p>
+    </section>
+
+    <section class="step" data-scene="trait" data-trait="cruel|kind">
+      <h2>cruel ⇔ kind</h2>
+      <p>Joffrey Baratheon is the furthest toward cruel of all 2,000. Ted Lasso is near the kind end.</p>
+      <p>Because each anchor word is defined by the context of the other, there is less room for raters to disagree about what a word means.</p>
+      <p class="pick">Try another pair: <select id="trait-select" aria-label="Trait pair"></select></p>
+    </section>
+
+    <section class="step" data-scene="matrix">
+      <h2>464 traits by 2,000 characters</h2>
+      <p>The central object of study is the trait-character score matrix, built from 72.1 million individual ratings (about 36,000 per character on average). Scores run from &minus;0.5 to 0.5. Each character is a vector in a 464-dimensional space.</p>
+      <p>Here is all of it: one column per trait, every character in every column. The coloured dots trace Hermione Granger and Michael Scott across all 464.</p>
+      <p>Each column is flipped so the word that goes with Hero (the first dimension found below) is on top, and columns are sorted so the traits most tied to that dimension are on the left. Hover a column to see its two words.</p>
+    </section>
+
+    <section class="step" data-scene="pair">
+      <h2>Many traits say nearly the same thing</h2>
+      <p>Plot <span class="trait">cruel ⇔ kind</span> against <span class="trait">poisonous ⇔ nurturing</span> and the characters fall along a line. Knowing one score tells you most of the other.</p>
+      <p>Drag the handle to rotate the axis. The readout shows how much of the spread in these two traits a single axis in that direction captures.</p>
+      <p><button type="button" id="snap-best">Find the best direction</button></p>
+    </section>
+
+    <section class="step" data-scene="view3" data-view="iso">
+      <h2>The essential dimensions of character space</h2>
+      <p>Singular value decomposition does the same thing for all 464 traits at once, giving what the paper calls the essential dimensions. Its output is used as is: the data are not centered, and the dimensions are not rotated.</p>
+      <p>Here are the first three together, seen from a corner: <b>Fool ⇔ Hero</b>, <b>Angel ⇔ Demon</b>, and <b>Traditionalist ⇔ Adventurer</b>. Dots are now coloured by each character&rsquo;s leading archetype; nearer dots are larger and darker.</p>
+      <div id="scree"></div>
+      <p>Percentage of variance explained by each essential dimension. These three primary dimensions account for 59.4%, and three secondary ones for another 15.1%. A few higher dimensions are complex traits, but they are otherwise noise.</p>
+    </section>
+
+    <section class="step" data-scene="view3" data-view="12">
+      <h2>Fool ⇔ Hero, Angel ⇔ Demon</h2>
+      <p>Flatten the cloud onto its first two dimensions. The first revolves around persistence, resourcefulness, competence, and intelligence, or the lack of them. The second is aligned with being helpful or harmful to others, having or not having virtue and honor, and being giving or taking. It is named in part after the trait angelic ⇔ demonic.</p>
+      <p>Heroes, Villains, and Fools had been proposed before as distinct social types. Here they are three cardinal directions of one plane, with Angels as the fourth.</p>
+    </section>
+
+    <section class="step" data-scene="view3" data-view="13">
+      <h2>Traditionalist ⇔ Adventurer</h2>
+      <p>A quarter turn about the Fool ⇔ Hero axis stands the third dimension up: serious, predictable, humorless, and uncreative at the bottom; playful, unpredictable, funny, and creative at the top.</p>
+      <p>Michael Scott and Ted Lasso rise together. On the previous plane they were far apart.</p>
+    </section>
+
+    <section class="step" data-scene="view3" data-view="23">
+      <h2>Danger against structure</h2>
+      <p>Another quarter turn, this time about the vertical, points Fool ⇔ Hero straight at you and out of sight. What is left is Angel ⇔ Demon across and Traditionalist ⇔ Adventurer up: saints and martinets below, playful angels and chaos agents above.</p>
+      <p>The three primary dimensions are congruent with the three dimensions of essential meaning found for words: weak ⇔ powerful, safe ⇔ dangerous, and structured ⇔ unstructured.</p>
+    </section>
+
+    <section class="step" data-scene="dims45">
+      <h2>Lone Wolf ⇔ Diva, Outcast ⇔ Sophisticate</h2>
+      <p>Dimensions four and five, where the dots regroup rather than turn. Across: rugged, stoic, independent, and blunt to refined, dramatic, dependent, and sensitive. Up: unlucky, unsophisticated, and traumatized to fortunate, sophisticated, and confident.</p>
+      <p>Moving out through the essential dimensions, alignments become less strong and components smaller, so the cloud tightens.</p>
+    </section>
+
+    <section class="step" data-scene="dims61">
+      <h2>Brute ⇔ Geek</h2>
+      <p>The sixth dimension, here up against Fool ⇔ Hero across. The traits weighing most on it run from jock, physical, and sporty at the bottom to nerd, bookish, and cryptic at the top.</p>
+      <p>Each of the six dimensions affords a pair of opposing archetypes, for 12 in total.</p>
+    </section>
+
+    <section class="step" data-scene="bars">
+      <h2>A bias towards Heroes</h2>
+      <p>Every character stacked under its leading archetype. Characters are skewed on the first dimension toward powerful and away from weak: 778 lead with Hero, 12 with Fool.</p>
+      <p>A bias towards Heroes arguably makes for compelling stories, with some balance of characters who possess, at least more than not, competence, self-control, and drive.</p>
+      <p>Characters are roughly balanced between Angel and Demon, with minor biases towards Adventurers over Traditionalists, Divas over Lone Wolves, and Outcasts over Sophisticates.</p>
+    </section>
+
+    <section class="step" data-scene="bars" data-pure="1">
+      <h2>Mixed archetypes are necessary</h2>
+      <p>The 12 base archetypes alone are insufficient for capturing character types: characters populate the spaces between the cardinal directions of every plane. The framework extends to dual and triple archetypes, such as Diva-Demon and Traditionalist-Demon-Hero.</p>
+      <p>Solid dots are characters with a single archetype (1,128 of the 2,000). Faded dots are blends, like Walter White, a Demon-Hero.</p>
+    </section>
+
+    <section class="step" data-scene="story" data-story="Breaking Bad">
+      <h2>Stories contain distributions of characters</h2>
+      <p>Send everyone else off the page and keep the cast of <b>Breaking Bad</b>. The shading shows where all 2,000 characters fall; each number is a character&rsquo;s distance from the centre in this plane.</p>
+      <p>Most dramas have at least one or more characters who are Heroes, Demons, or somewhere in between. Seven of these ten are on the Hero side, and Walter White sits among the dominators.</p>
+    </section>
+
+    <section class="step" data-scene="story" data-story="The Office">
+      <h2>A comedy with a leadership vacuum</h2>
+      <p>The ensemble cast of <b>The Office</b> is broadly spread around the first two dimensions with one clear absence: there are no strong Heroes. A difficult leader, hapless or threatening, is a common character profile in comedies.</p>
+      <p>Comedies often balance comedic characters with ones who are sensible and reliable. Here those straight-characters are Jim Halpert and Pam Beesly, down in the Angel-Hero quadrant.</p>
+    </section>
+
+    <section class="step" data-scene="story" data-story="Game of Thrones">
+      <h2>Game of Thrones</h2>
+      <p>Stories of violence necessarily involve characters with Demon components. Of these thirty, 28 are on the Hero side, spread from Angel to Demon.</p>
+      <p>At the top is Joffrey Baratheon, the character with the largest magnitude in trait space of all 2,000. Size is not power: an outsized character may be weak or unthreatening.</p>
+    </section>
+
+    <section class="step" data-scene="story" data-story="Harry Potter" data-picker="1">
+      <h2>Good versus evil, with an ensemble cast</h2>
+      <p>The first two dimensions of <b>Harry Potter</b> present a map of a different kind of drama. Out of 30 characters, 25 have positive Hero components. Hermione Granger is the furthest toward Hero, Lord Voldemort the furthest toward Demon.</p>
+      <p class="pick">Pick any of the 341 stories: <select id="story-select" aria-label="Story"></select></p>
+    </section>
+
+    <section class="step step-wide" data-scene="build">
+      <h2>Fictional characters, however outsized, reflect everyday people</h2>
+      <p>The &lsquo;Big Five&rsquo; personality traits are covered by these six dimensions, so the same map can hold a real person. The quiz the data came from works this way: answer about yourself, then see which characters you match.</p>
+      <p>Rating someone on all 464 traits takes a while. Because the traits overlap so much, a few well-chosen ones are enough: these 12 recover 94% of a character&rsquo;s position on the six dimensions (24 recover 97%).</p>
+      <p>Rate yourself, or better, <label>have a friend rate <input type="text" id="who" placeholder="your name" size="12" autocomplete="off"></label> and send you the result.</p>
+      <div id="quiz" class="quiz"></div>
+      <p><button type="button" id="more-traits">Add 12 more traits</button> <button type="button" id="reset-quiz">Reset</button></p>
+      <div id="result" class="result"></div>
+      <p><button type="button" id="copy-blank">Copy a blank link to send a friend</button> <button type="button" id="copy-result">Copy link to this result</button> <span id="copy-status" role="status"></span></p>
+      <p class="fine">This quiz is not from the paper. Positions are estimated by a linear fit from the answered traits to the six dimension scores, fitted on the 2,000 characters. Unanswered traits count as the average character&rsquo;s rating. Closest characters are nearest in the six-dimensional space.</p>
+    </section>
+  </div>
+</main>
+
+<footer class="foot">
+  <p>Text adapted, much of it closely, from Dodds, Zimmerman, Beauregard, Fehr, Fudolig, Tangherlini, and Danforth, <a href="https://doi.org/10.5281/zenodo.17117975">&ldquo;Archetypometrics, a Pragmateia: Empirical Determination of the Fundamental Archetypes of Fictional Characters&rdquo;</a> (Zenodo, 2025), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. See also <a href="https://compstorylab.org/archetypometrics/">compstorylab.org/archetypometrics</a>.</p>
+  <p>Data, archetype names, colours, the ousiogram design and the tiered archetype labels are from the <a href="https://storylab.w3.uvm.edu/telegnomics/archetypome/">Archetypome</a> (Telegnomics build <span id="build"></span>), based on ratings collected by the <a href="https://openpsychometrics.org/tests/characters/">Open-Source Psychometrics Project</a>. Counts here are computed from that build and can differ slightly from the 2025 paper.</p>
+  <p>Built with <a href="https://d3js.org/">D3</a> and <a href="https://github.com/russellsamora/scrollama">Scrollama</a>. Fonts: Fraunces and Schibsted Grotesk.</p>
+</footer>
+
+<script src="vendor/d3.min.js"></script>
+<script src="vendor/scrollama.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
